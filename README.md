@@ -18,3 +18,22 @@ Messy Branch POS CSVs (Typos, Negative Qty, Fat-Finger Spikes, Bad Dates)
         ├──► [3] SQL Window-Function Rebalancer (Capacity-Capped Transfer Orders)
         ├──► [4] Two-Sample KS Demand-Drift Auditor (Prior 30d vs. Recent 30d)
         └──► [5] FastAPI Service + Matplotlib Diagnostics + GitHub Actions CI
+
+```
+
+## Quickstart
+
+```powershell
+# 1. Install dependencies
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+# 2. Generate sample POS data, run rebalance pipeline & export chart
+.\.venv\Scripts\python.exe -m src.generate_messy_data
+.\.venv\Scripts\python.exe -m src.rebalancer
+.\.venv\Scripts\python.exe -m src.visualize
+
+# 3. Start FastAPI server
+#    - Live Operations Web Dashboard: [http://127.0.0.1:8000](http://127.0.0.1:8000)
+#    - Developer Swagger API Docs:    [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+```
