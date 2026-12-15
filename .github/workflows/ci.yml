@@ -21,4 +21,4 @@ jobs:
       - name: Lint with Ruff
         run: ruff check src app tests
       - name: Run pytest suite
-        run: pytest -v
+        run: python -m pytest -v
