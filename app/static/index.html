@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pharmacy Expiry Rebalancer</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --card: #ffffff;
+      --text: #1a202c;
+      --muted: #5a677d;
+      --border: #e2e8f0;
+      --primary: #1d4ed8;
+      --green: #15803d;
+      --red: #b91c1c;
+      --amber: #b45309;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.45; }
+    header {
+      background: #0f172a; color: #fff; padding: 16px 24px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 1.2rem; }
+    header p { margin: 2px 0 0; font-size: 0.85rem; color: #94a3b8; }
+    header a {
+      color: #cbd5e1; text-decoration: none; font-size: 0.85rem;
+      border: 1px solid #334155; padding: 6px 12px; border-radius: 6px;
+    }
+    header a:hover { background: #1e293b; color: #fff; }
+    main { max-width: 1180px; margin: 20px auto; padding: 0 16px 40px; }
+
+    .controls {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 18px;
+    }
+    .control-group { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
+    input[type="date"], input[type="number"], input[type="text"], select {
+      padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem;
+    }
+    button {
+      background: var(--primary); color: #fff; border: none; border-radius: 6px;
+      padding: 8px 14px; font-size: 0.9rem; font-weight: 600; cursor: pointer;
+    }
+    button:hover { opacity: 0.92; }
+    button.secondary { background: #0f766e; }
+
+    .kpis {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px; margin-bottom: 20px;
+    }
+    .kpi {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px;
+    }
+    .kpi .label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+    .kpi .val { font-size: 1.55rem; font-weight: 700; margin: 4px 0; }
+    .kpi .sub { font-size: 0.8rem; color: var(--muted); }
+    .green { color: var(--green); }
+    .red { color: var(--red); }
+    .amber { color: var(--amber); }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 18px; margin-bottom: 20px;
+    }
+    .card-head {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 10px; margin-bottom: 12px;
+    }
+    .card h2 { margin: 0; font-size: 1.05rem; }
+    .hint { font-size: 0.85rem; color: var(--muted); margin: 0 0 12px; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { background: #f8fafc; font-size: 0.8rem; color: var(--muted); text-transform: uppercase; }
+    tr:hover td { background: #f8fafc; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 0.75rem; font-weight: 700;
+    }
+    .badge.surge { background: #fee2e2; color: var(--red); }
+    .badge.drop { background: #dbeafe; color: #1e40af; }
+
+    .lookup-box { display: flex; gap: 8px; margin-bottom: 12px; }
+    .lookup-box input { flex: 1; }
+    .lookup-result {
+      padding: 12px; border-radius: 8px; font-size: 0.9rem; display: none;
+    }
+    .lookup-result.ok { display: block; background: #dcfce7; color: #14532d; border: 1px solid #86efac; }
+    .lookup-result.bad { display: block; background: #fee2e2; color: #7f1d1d; border: 1px solid #fca5a5; }
+    .status-msg { font-size: 0.85rem; color: var(--muted); margin-left: auto; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Pharmacy Expiry & Dead-Stock Rebalancer</h1>
+      <p>Move expiring stock from slow branches to busy hubs before it expires</p>
+    </div>
+    <a href="/docs" target="_blank">Developer API (/docs)</a>
+  </header>
+
+  <main>
+    <section class="controls">
+      <div class="control-group">
+        <label for="asOf"><strong>Audit Date:</strong></label>
+        <input id="asOf" type="date" value="2026-12-15" />
+      </div>
+      <div class="control-group">
+        <label for="horizon"><strong>Expiry Window:</strong></label>
+        <select id="horizon">
+          <option value="20">Next 20 days (Critical)</option>
+          <option value="30">Next 30 days (Urgent)</option>
+          <option value="60" selected>Next 60 days (Standard)</option>
+          <option value="90">Next 90 days (Early Planning)</option>
+        </select>
+      </div>
+      <button id="runBtn">Run Audit</button>
+      <span id="statusMsg" class="status-msg">Ready</span>
+    </section>
+
+    <section class="kpis">
+      <div class="kpi">
+        <div class="label">At-Risk Stock Value</div>
+        <div id="kpiBaseline" class="val red">—</div>
+        <div class="sub">Would expire unsold if nothing is moved</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Money Saved by Transfers</div>
+        <div id="kpiSaved" class="val green">—</div>
+        <div id="kpiPct" class="sub">—</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Remaining Unavoidable Loss</div>
+        <div id="kpiResidual" class="val amber">—</div>
+        <div class="sub">Exceeds destination hub sell-through capacity</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Bad POS Records Blocked</div>
+        <div id="kpiQuarantine" class="val">—</div>
+        <div class="sub">Typos, negative qty, bad dates &amp; fat-finger spikes</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>Recommended Stock Transfers</h2>
+          <p class="hint">Quantities are automatically capped so the receiving branch can sell them before expiry.</p>
+        </div>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <label for="minVal" style="font-size:0.85rem;">Min Savings (₹):</label>
+          <input id="minVal" type="number" value="0" min="0" step="1000" style="width:100px;" />
+          <button id="filterBtn">Filter</button>
+          <button id="csvBtn" class="secondary">Download Dispatch CSV</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Batch</th>
+              <th>Medicine</th>
+              <th>Move From</th>
+              <th>Move To</th>
+              <th>Days Left</th>
+              <th>Local Surplus</th>
+              <th>Qty to Move</th>
+              <th>Money Saved</th>
+            </tr>
+          </thead>
+          <tbody id="ordersBody">
+            <tr><td colspan="8">Loading transfer plan...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="grid-2">
+      <section class="card">
+        <div class="card-head">
+          <h2>Unusual Demand Shifts (Last 30 Days)</h2>
+          <select id="driftFilter">
+            <option value="">All Alerts</option>
+            <option value="surge">Surges Only</option>
+            <option value="drop">Drops Only</option>
+          </select>
+        </div>
+        <p class="hint">Compares recent 30-day branch sales against the prior 30 days using a KS statistical test.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Branch</th>
+                <th>Medicine</th>
+                <th>Daily Sales Shift</th>
+                <th>Type</th>
+              </tr>
+            </thead>
+            <tbody id="driftBody">
+              <tr><td colspan="4">Loading alerts...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Messy POS Medicine Name Checker</h2>
+        <p class="hint">Type a misspelled billing name (e.g., <code>paracetml 650 tab</code> or <code>Vicks Vaporub</code>) to see if the system recognizes or quarantines it.</p>
+        <div class="lookup-box">
+          <input id="saltInput" type="text" placeholder="Type medicine name from billing sheet..." value="paracetml 650 tab" />
+          <button id="checkBtn">Check Name</button>
+        </div>
+        <div id="lookupResult" class="lookup-result"></div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    let currentOrders = [];
+
+    const fmtINR = (n) => "₹" + Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 });
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => (
+      { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+    ));
+
+    async function loadSummary() {
+      const s = await fetch("/rebalance/summary").then((r) => r.json());
+      document.getElementById("kpiBaseline").textContent = fmtINR(s.baseline_expiry_loss_inr);
+      document.getElementById("kpiSaved").textContent = fmtINR(s.recovered_value_inr);
+      document.getElementById("kpiPct").textContent = `${s.waste_reduction_pct}% expiry waste prevented (${s.transfer_orders_count} transfers)`;
+      document.getElementById("kpiResidual").textContent = fmtINR(s.residual_expiry_loss_inr);
+      document.getElementById("kpiQuarantine").textContent = `${s.quarantined_batches} batches / ${s.quarantined_sales} sales`;
+      document.getElementById("statusMsg").textContent = `Audited in ${s.runtime_ms} ms (Window: ${s.horizon_days} days)`;
+    }
+
+    async function loadOrders() {
+      const minVal = Number(document.getElementById("minVal").value || 0);
+      const data = await fetch(`/rebalance/orders?min_value_inr=${minVal}`).then((r) => r.json());
+      currentOrders = data.transfer_orders || [];
+      const tbody = document.getElementById("ordersBody");
+
+      if (!currentOrders.length) {
+        tbody.innerHTML = `<tr><td colspan="8">No transfers match this filter.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = currentOrders.map((o) => `
+        <tr>
+          <td>#${esc(o.batch_id)}</td>
+          <td><strong>${esc(o.brand_name)}</strong></td>
+          <td>${esc(o.from_branch)}</td>
+          <td><strong>${esc(o.to_branch)}</strong></td>
+          <td>${esc(o.days_to_expiry)} days</td>
+          <td>${esc(o.surplus_qty)}</td>
+          <td><strong>${esc(o.transfer_qty)}</strong></td>
+          <td class="green"><strong>${fmtINR(o.value_saved_inr)}</strong></td>
+        </tr>
+      `).join("");
+    }
+
+    async function loadDrift() {
+      const dir = document.getElementById("driftFilter").value;
+      const url = dir ? `/drift/alerts?direction=${encodeURIComponent(dir)}` : "/drift/alerts";
+      const data = await fetch(url).then((r) => r.json());
+      const alerts = data.drift_alerts || [];
+      const tbody = document.getElementById("driftBody");
+
+      if (!alerts.length) {
+        tbody.innerHTML = `<tr><td colspan="4">No demand shifts detected.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = alerts.map((a) => `
+        <tr>
+          <td>${esc(a.branch_name)}</td>
+          <td><strong>${esc(a.brand_name)}</strong></td>
+          <td>${esc(a.prior_30d_mean)} &rarr; <strong>${esc(a.recent_30d_mean)}</strong> / day <span style="color:#64748b;font-size:0.8em;">(KS ${esc(a.ks_stat)})</span></td>
+          <td><span class="badge ${a.direction === "surge" ? "surge" : "drop"}">${esc(a.direction.toUpperCase())}</span></td>
+        </tr>
+      `).join("");
+    }
+
+    async function runAudit() {
+      const btn = document.getElementById("runBtn");
+      btn.disabled = true;
+      document.getElementById("statusMsg").textContent = "Running audit...";
+      try {
+        const res = await fetch("/rebalance/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            as_of_date: document.getElementById("asOf").value,
+            horizon_days: Number(document.getElementById("horizon").value),
+            regenerate_sample_data: false,
+          }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        await Promise.all([loadSummary(), loadOrders(), loadDrift()]);
+      } catch (err) {
+        document.getElementById("statusMsg").textContent = `Audit failed: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function checkMedicine() {
+      const raw = document.getElementById("saltInput").value.trim();
+      const box = document.getElementById("lookupResult");
+      if (!raw) return;
+      const data = await fetch("/match-salt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ raw_med_name: raw, threshold: 0.28 }),
+      }).then((r) => r.json());
+
+      if (data.matched) {
+        box.className = "lookup-result ok";
+        box.innerHTML = `<strong>Matched:</strong> ${esc(data.brand_name)} (${esc(data.salt_composition)})<br>Similarity confidence: <strong>${Math.round(data.cosine_score * 100)}%</strong> (ID #${esc(data.med_id)})`;
+      } else {
+        box.className = "lookup-result bad";
+        box.innerHTML = `<strong>Quarantined (Unlisted Item):</strong> "${esc(data.raw_med_name)}" did not safely match any medicine in the catalog (score: ${Math.round(data.cosine_score * 100)}%).`;
+      }
+    }
+
+    function downloadCsv() {
+      if (!currentOrders.length) return;
+      const headers = ["batch_id","brand_name","from_branch","to_branch","days_to_expiry","surplus_qty","transfer_qty","unit_cost_inr","value_saved_inr"];
+      const rows = [headers.join(",")].concat(
+        currentOrders.map((o) => headers.map((h) => JSON.stringify(o[h] ?? "")).join(","))
+      );
+      const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "pharmacy_transfer_dispatch.csv";
+      a.click();
+    }
+
+    document.getElementById("runBtn").addEventListener("click", runAudit);
+    document.getElementById("filterBtn").addEventListener("click", loadOrders);
+    document.getElementById("driftFilter").addEventListener("change", loadDrift);
+    document.getElementById("checkBtn").addEventListener("click", checkMedicine);
+    document.getElementById("saltInput").addEventListener("keydown", (e) => { if (e.key === "Enter") checkMedicine(); });
+    document.getElementById("csvBtn").addEventListener("click", downloadCsv);
+
+    Promise.all([loadSummary(), loadOrders(), loadDrift()]);
+  </script>
+</body>
+</html>
